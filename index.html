@@ -72,13 +72,13 @@
             background: linear-gradient(135deg, #2c2c2c, #1a1a1a);
         }
 
-        /* === НОВЫЙ БЛОК: Ползунок громкости === */
+        /* === Ползунок громкости === */
         .volume-wrapper {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 12px;
-            padding: 10px 20px;
+            gap: 10px;
+            padding: 10px 15px;
             background: #03fff7;
             border-bottom: 1px solid rgba(255, 255, 255, 0.5);
         }
@@ -93,7 +93,7 @@
             -webkit-appearance: none;
             appearance: none;
             width: 100%;
-            max-width: 250px;
+            max-width: 220px;
             height: 6px;
             background: rgba(0, 0, 0, 0.2);
             border-radius: 10px;
@@ -126,7 +126,15 @@
             box-shadow: 0 2px 6px rgba(139, 0, 0, 0.5);
             cursor: pointer;
         }
-        /* === КОНЕЦ БЛОКА === */
+
+        .vol-label {
+            min-width: 42px;
+            text-align: right;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #333;
+            user-select: none;
+        }
 
         .viz-wrapper {
             background: rgba(0, 0, 0, 0.15);
@@ -214,7 +222,8 @@
             .logo { margin-bottom: 10px; }
             .play-btn { width: 130px; font-size: 0.95rem; padding: 8px 0; }
             .button-wrapper { padding: 12px 0; }
-            .volume-wrapper { padding: 8px 15px; }
+            .volume-wrapper { padding: 8px 10px; gap: 8px; }
+            .volume-slider { max-width: 180px; }
             canvas { height: 150px; }
             .offline-title { font-size: 24px; }
             .offline-icon { font-size: 60px; }
@@ -242,11 +251,12 @@
                 <button class="play-btn" id="playBtn">▶ PLAY</button>
             </div>
 
-            <!-- НОВЫЙ БЛОК: Ползунок громкости -->
+            <!-- Ползунок громкости (0–200%) -->
             <div class="volume-wrapper">
                 <span class="volume-icon">🔈</span>
-                <input type="range" id="volumeSlider" class="volume-slider" min="0" max="1" step="0.01" value="0.8">
+                <input type="range" id="volumeSlider" class="volume-slider" min="0" max="2" step="0.01" value="0.8">
                 <span class="volume-icon">🔊</span>
+                <span id="volLabel" class="vol-label">80%</span>
             </div>
 
             <div class="viz-wrapper">
@@ -328,7 +338,8 @@
         let ctxAudio = null;
         let source = null;
         let analyser = null;
-        let gainNode = null; // Узел громкости
+        let gainNode = null;
+        let compressorNode = null;
         let animation = null;
         let isPlaying = false;
         let isConnecting = false;
@@ -342,6 +353,7 @@
         const canvas = document.getElementById('vizCanvas');
         const ctx = canvas.getContext('2d');
         const volumeSlider = document.getElementById('volumeSlider');
+        const volLabel = document.getElementById('volLabel');
         
         function resizeCanvas() {
             const w = canvas.parentElement.clientWidth - 32;
@@ -368,6 +380,7 @@
                 ctxAudio = null;
                 analyser = null;
                 gainNode = null;
+                compressorNode = null;
             }
             
             try {
@@ -382,13 +395,22 @@
                 analyser.fftSize = 256;
                 analyser.smoothingTimeConstant = 0.7;
                 
-                // Громкость берется из ползунка
+                // Громкость из ползунка (может быть > 1 = буст)
                 gainNode = ctxAudio.createGain();
                 gainNode.gain.value = parseFloat(volumeSlider.value);
                 
+                // Компрессор — сглаживает пики при бусте, чтобы не было хрипа
+                compressorNode = ctxAudio.createDynamicsCompressor();
+                compressorNode.threshold.setValueAtTime(-12, ctxAudio.currentTime);
+                compressorNode.knee.setValueAtTime(10, ctxAudio.currentTime);
+                compressorNode.ratio.setValueAtTime(12, ctxAudio.currentTime);
+                compressorNode.attack.setValueAtTime(0.003, ctxAudio.currentTime);
+                compressorNode.release.setValueAtTime(0.25, ctxAudio.currentTime);
+                
                 source.connect(analyser);
                 analyser.connect(gainNode);
-                gainNode.connect(ctxAudio.destination);
+                gainNode.connect(compressorNode);
+                compressorNode.connect(ctxAudio.destination);
                 
                 const len = analyser.frequencyBinCount;
                 freqData = new Uint8Array(len);
@@ -497,6 +519,7 @@
                     ctxAudio = null;
                     analyser = null;
                     gainNode = null;
+                    compressorNode = null;
                 }
                 
                 const newAudio = new Audio();
@@ -583,6 +606,7 @@
                 ctxAudio = null;
                 analyser = null;
                 gainNode = null;
+                compressorNode = null;
             }
             
             isConnecting = false;
@@ -599,18 +623,19 @@
         }
         
         // ============================================================
-        // УПРАВЛЕНИЕ ГРОМКОСТЬЮ
+        // УПРАВЛЕНИЕ ГРОМКОСТЬЮ (0–200%)
         // ============================================================
         volumeSlider.addEventListener('input', function() {
             const vol = parseFloat(this.value);
-            // Меняем громкость через Web Audio API (если запущено)
+            
             if (gainNode) {
-                gainNode.gain.value = vol;
+                gainNode.gain.value = vol; // >1 = буст
             }
-            // Резервный вариант — меняем громкость самого элемента audio
             if (audio) {
-                audio.volume = vol;
+                audio.volume = Math.min(1, vol); // браузерный лимит
             }
+            
+            volLabel.textContent = Math.round(vol * 100) + '%';
         });
         
         // ============================================================
