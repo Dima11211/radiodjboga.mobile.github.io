@@ -399,11 +399,11 @@
                 gainNode = ctxAudio.createGain();
                 gainNode.gain.value = parseFloat(volumeSlider.value);
                 
-                // Компрессор — сглаживает пики при бусте, чтобы не было хрипа
+                // Компрессор — мягкий, чтобы буст выше 100% был слышен
                 compressorNode = ctxAudio.createDynamicsCompressor();
-                compressorNode.threshold.setValueAtTime(-12, ctxAudio.currentTime);
-                compressorNode.knee.setValueAtTime(10, ctxAudio.currentTime);
-                compressorNode.ratio.setValueAtTime(12, ctxAudio.currentTime);
+                compressorNode.threshold.setValueAtTime(-3, ctxAudio.currentTime);
+                compressorNode.knee.setValueAtTime(6, ctxAudio.currentTime);
+                compressorNode.ratio.setValueAtTime(4, ctxAudio.currentTime);
                 compressorNode.attack.setValueAtTime(0.003, ctxAudio.currentTime);
                 compressorNode.release.setValueAtTime(0.25, ctxAudio.currentTime);
                 
@@ -527,6 +527,8 @@
                 newAudio.src = getStreamUrl();
                 newAudio.preload = 'none';
                 newAudio.autoplay = false;
+                // Громкость элемента всегда 1 — регулируем только через gainNode
+                newAudio.volume = 1;
                 
                 await new Promise((resolve, reject) => {
                     const tm = setTimeout(() => {
@@ -629,11 +631,10 @@
             const vol = parseFloat(this.value);
             
             if (gainNode) {
-                gainNode.gain.value = vol; // >1 = буст
+                gainNode.gain.value = vol; // 0…2, единственный регулятор
             }
-            if (audio) {
-                audio.volume = Math.min(1, vol); // браузерный лимит
-            }
+            // audio.volume НЕ трогаем — иначе двойное умножение
+            // и рост выше 100% блокируется
             
             volLabel.textContent = Math.round(vol * 100) + '%';
         });
